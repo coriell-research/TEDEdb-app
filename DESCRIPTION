@@ -9,25 +9,34 @@ BugReports: https://github.com/coriell-research/TEDEdb-app/issues
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
-Imports: 
-  shiny,
-  data.table,
-  HDF5Array,
-  SummarizedExperiment,
+biocViews:
+Depends:
+  R (>= 4.1.0)
+Imports:
+  BiocSingular,
   bslib (>= 0.9.0),
-  sass,
-  thematic,
-  shinyWidgets,
-  DT,
-  fgsea,
+  clusterProfiler,
+  coriell,
+  data.table,
   DelayedArray,
   DelayedMatrixStats,
-  ggplot2,
-  plotly,
-  metapod,
-  clusterProfiler,
+  DT,
   enrichplot,
-  BiocSingular,
+  fgsea,
+  ggplot2,
+  HDF5Array,
+  htmltools,
+  markdown,
+  metapod,
+  org.Hs.eg.db,
   PCAtools,
-  coriell,
+  plotly,
+  sass,
+  shiny (>= 1.8.1),
+  shinyWidgets,
+  SummarizedExperiment,
+  thematic,
+  tools,
   uwot
+Remotes:
+  coriell-research/coriell
