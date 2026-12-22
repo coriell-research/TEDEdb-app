@@ -4,9 +4,11 @@
 ## ----------------------------------------------------------------------------
 
 overrepUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "GO over-representation",
+      width = 320,
+      open = "desktop",
       selectizeInput(
         NS(id, "ID"),
         label = "Select Experimental Contrast",
@@ -14,17 +16,22 @@ overrepUI <- function(id) {
         multiple = FALSE,
         options = list(placeholder = "e.g. Decitabine vs Control")
       ),
-      shinyWidgets::awesomeRadio(
+      tedb_segmented(
         NS(id, "ontology"),
         label = "Ontology",
         choices = c(
-          "Biological Process" = "BP",
-          "Molecular Function" = "MF",
-          "Cellular Component" = "CC",
+          "BP" = "BP",
+          "MF" = "MF",
+          "CC" = "CC",
           "All" = "ALL"
         ),
         selected = "BP"
       ),
+      tags$div(
+        class = "form-text mt-n1 mb-2",
+        "BP: Biological Process · MF: Molecular Function · CC: Cellular Component"
+      ),
+      tedb_section("Thresholds"),
       numericInput(
         NS(id, "fdr"),
         label = "FDR cutoff (experiment)",
@@ -49,52 +56,60 @@ overrepUI <- function(id) {
         max = 1,
         step = 0.01
       ),
-      shinyWidgets::pickerInput(
-        NS(id, "adj"),
-        label = "P.adjust method",
-        choices = c(
-          "Holm" = "holm",
-          "Hochberg" = "hochberg",
-          "Hommel" = "hommel",
-          "Bonferroni" = "bonferroni",
-          "BH" = "BH",
-          "BY" = "BY",
-          "FDR" = "fdr",
-          "None" = "none"
-        ),
-        selected = "BH",
-        multiple = FALSE
+      bslib::accordion(
+        open = FALSE,
+        bslib::accordion_panel(
+          "Advanced parameters",
+          icon = icon("sliders"),
+          shinyWidgets::pickerInput(
+            NS(id, "adj"),
+            label = "P.adjust method",
+            choices = c(
+              "Holm" = "holm",
+              "Hochberg" = "hochberg",
+              "Hommel" = "hommel",
+              "Bonferroni" = "bonferroni",
+              "BH" = "BH",
+              "BY" = "BY",
+              "FDR" = "fdr",
+              "None" = "none"
+            ),
+            selected = "BH",
+            multiple = FALSE
+          ),
+          numericInput(
+            NS(id, "maxss"),
+            label = "Max gene set size",
+            value = 500,
+            min = 1,
+            max = Inf,
+            step = 10
+          ),
+          numericInput(
+            NS(id, "minss"),
+            label = "Min gene set size",
+            value = 10,
+            min = 1,
+            max = Inf,
+            step = 10
+          )
+        )
       ),
-      numericInput(
-        NS(id, "maxss"),
-        label = "Max gene set size",
-        value = 500,
-        min = 1,
-        max = Inf,
-        step = 10
-      ),
-      numericInput(
-        NS(id, "minss"),
-        label = "Min gene set size",
-        value = 10,
-        min = 1,
-        max = Inf,
-        step = 10
-      ),
-      shinyWidgets::actionBttn(
-        NS(id, "run"),
-        label = "Run GO",
-        style = "material-flat",
-        color = "danger"
-      ),
-      downloadButton(NS(id, "download"))
+      tags$div(
+        class = "tedb-actions",
+        tedb_run_button(NS(id, "run"), "Run GO"),
+        tedb_download_button(NS(id, "download"))
+      )
     ),
-    mainPanel(
-      fluidRow(
-        column(
-          6,
-          shinyWidgets::dropdownButton(
-            tags$h3("Dotplot parameters:"),
+    bslib::layout_columns(
+      col_widths = c(6, 6),
+      bslib::card(
+        full_screen = TRUE,
+        tedb_card_header(
+          icon("circle-dot"),
+          "Dotplot",
+          settings_title = "Dotplot parameters",
+          settings = tagList(
             selectInput(
               NS(id, "geneset"),
               label = "Gene Set",
@@ -108,16 +123,18 @@ overrepUI <- function(id) {
               min = 1,
               max = Inf,
               step = 1
-            ),
-            status = "danger",
-            icon = icon("gear")
-          ),
-          plotOutput(NS(id, "dotplot"))
+            )
+          )
         ),
-        column(
-          6,
-          shinyWidgets::dropdownButton(
-            tags$h3("EM plot parameters:"),
+        plotOutput(NS(id, "dotplot"))
+      ),
+      bslib::card(
+        full_screen = TRUE,
+        tedb_card_header(
+          icon("share-nodes"),
+          "Enrichment map",
+          settings_title = "EM plot parameters",
+          settings = tagList(
             selectInput(
               NS(id, "geneset2"),
               label = "Gene Set",
@@ -139,13 +156,15 @@ overrepUI <- function(id) {
               min = 0,
               max = 1,
               step = 0.01
-            ),
-            status = "danger",
-            icon = icon("gear")
-          ),
-          plotOutput(NS(id, "emmap"))
-        )
-      ),
+            )
+          )
+        ),
+        plotOutput(NS(id, "emmap"))
+      )
+    ),
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "GO results"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -262,8 +281,8 @@ overrepServer <- function(id, se) {
         dt,
         rownames = FALSE,
         lazyRender = TRUE,
-        style = "bootstrap4",
-        class = 'cell-border stripe',
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
 

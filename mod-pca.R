@@ -12,7 +12,7 @@ plotBiplot <- function(obj, x, y, col) {
   var_y <- round(obj$variance[y], 1)
   d <- cbind(metadata, data)
 
-  vline <- function(x = 0, color = "black") {
+  vline <- function(x = 0, color = "#7E96AE") {
     list(
       type = "line",
       y0 = 0,
@@ -24,7 +24,7 @@ plotBiplot <- function(obj, x, y, col) {
     )
   }
 
-  hline <- function(y = 0, color = "black") {
+  hline <- function(y = 0, color = "#7E96AE") {
     list(
       type = "line",
       x0 = 0,
@@ -66,26 +66,29 @@ plotBiplot <- function(obj, x, y, col) {
       yaxis = list(title = paste0(y, " [", var_y, "%]")),
       showlegend = FALSE
     ) |>
+    tedb_plotly_layout() |>
     plotly::event_register("plotly_selected")
 }
 
 # Set up the input parameters for PCA
 pcaUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
-      shinyWidgets::awesomeRadio(
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "PCA settings",
+      width = 320,
+      open = "desktop",
+      tedb_section("Data"),
+      tedb_segmented(
         NS(id, "features"),
         label = "Select features",
         choices = c(
           "Genes" = "gene",
-          "Transposable Elements" = "TE",
+          "TEs" = "TE",
           "Both" = "both"
         ),
-        selected = "gene",
-        inline = TRUE
+        selected = "gene"
       ),
-      shinyWidgets::awesomeRadio(
+      tedb_segmented(
         NS(id, "dataset"),
         label = "Select data",
         choices = c(
@@ -93,40 +96,15 @@ pcaUI <- function(id) {
           "logFC" = "lfc",
           "P-value" = "p"
         ),
-        selected = "z",
-        inline = TRUE
+        selected = "z"
       ),
-      shinyWidgets::prettyCheckbox(
-        NS(id, "center"),
-        label = "Center data",
-        value = TRUE,
-        icon = icon("check"),
-        status = "success",
-        animation = "rotate"
-      ),
-      shinyWidgets::prettyCheckbox(
-        NS(id, "scale"),
-        label = "Scale data",
-        value = TRUE,
-        icon = icon("check"),
-        status = "success",
-        animation = "rotate"
-      ),
-      shinyWidgets::prettyCheckbox(
+      tedb_section("Preprocessing"),
+      bslib::input_switch(NS(id, "center"), "Center data", value = TRUE),
+      bslib::input_switch(NS(id, "scale"), "Scale data", value = TRUE),
+      bslib::input_switch(
         NS(id, "complete"),
-        label = "Use complete cases",
-        value = FALSE,
-        icon = icon("check"),
-        status = "success",
-        animation = "rotate"
-      ),
-      numericInput(
-        NS(id, "rank"),
-        label = "Number of components",
-        value = 10,
-        min = 3,
-        max = Inf,
-        step = 1
+        "Use complete cases",
+        value = FALSE
       ),
       numericInput(
         NS(id, "removeVar"),
@@ -135,6 +113,15 @@ pcaUI <- function(id) {
         min = 0,
         max = 1,
         step = 0.1
+      ),
+      tedb_section("Algorithm"),
+      numericInput(
+        NS(id, "rank"),
+        label = "Number of components",
+        value = 10,
+        min = 3,
+        max = Inf,
+        step = 1
       ),
       shinyWidgets::pickerInput(
         NS(id, "algorithm"),
@@ -148,46 +135,51 @@ pcaUI <- function(id) {
         selected = "fast",
         multiple = FALSE
       ),
-      shinyWidgets::actionBttn(
-        NS(id, "run"),
-        label = "Run PCA",
-        style = "material-flat",
-        color = "danger"
+      tags$div(
+        class = "tedb-actions",
+        tedb_run_button(NS(id, "run"), "Run PCA")
       )
     ),
-    mainPanel(
-      shinyWidgets::dropdownButton(
-        tags$h3("Biplot parameters:"),
-        selectInput(
-          NS(id, "x"),
-          label = "x",
-          choices = paste0("PC", 1:30),
-          selected = "PC1"
-        ),
-        selectInput(
-          NS(id, "y"),
-          label = "y",
-          choices = paste0("PC", 1:30),
-          selected = "PC2"
-        ),
-        selectInput(
-          NS(id, "col"),
-          label = "Color By",
-          choices = c(
-            "Epigenetic Class (fine)" = "epigenetic_class_fine",
-            "Treatment" = "treatment",
-            "Mechanism of Action" = "mechanism_of_action",
-            "Cell Line" = "cell_line",
-            "Cell Lineage" = "oncotree_lineage",
-            "Primary Disease" = "oncotree_primary_disease",
-            "BioProject" = "experiment"
-          )
-        ),
-        checkboxInput(NS(id, "legend"), label = "Show Legend", value = FALSE),
-        status = "danger",
-        icon = icon("gear")
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(
+        icon("diagram-project"),
+        "PCA biplot",
+        settings_title = "Biplot parameters",
+        settings = tagList(
+          selectInput(
+            NS(id, "x"),
+            label = "x",
+            choices = paste0("PC", 1:30),
+            selected = "PC1"
+          ),
+          selectInput(
+            NS(id, "y"),
+            label = "y",
+            choices = paste0("PC", 1:30),
+            selected = "PC2"
+          ),
+          selectInput(
+            NS(id, "col"),
+            label = "Color By",
+            choices = c(
+              "Epigenetic Class (fine)" = "epigenetic_class_fine",
+              "Treatment" = "treatment",
+              "Mechanism of Action" = "mechanism_of_action",
+              "Cell Line" = "cell_line",
+              "Cell Lineage" = "oncotree_lineage",
+              "Primary Disease" = "oncotree_primary_disease",
+              "BioProject" = "experiment"
+            )
+          ),
+          checkboxInput(NS(id, "legend"), label = "Show Legend", value = FALSE)
+        )
       ),
-      plotly::plotlyOutput(NS(id, "biplot")),
+      plotly::plotlyOutput(NS(id, "biplot"))
+    ),
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "Contrasts"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -333,7 +325,8 @@ pcaServer <- function(id, se, keep) {
           "Primary Disease" = "oncotree_primary_disease"
         ),
         lazyRender = FALSE,
-        style = "bootstrap4"
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
   })

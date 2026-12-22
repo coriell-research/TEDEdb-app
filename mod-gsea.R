@@ -5,9 +5,11 @@
 ## ----------------------------------------------------------------------------
 
 gseaUI <- function(id, pathway_names) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "GSEA settings",
+      width = 320,
+      open = "desktop",
       selectizeInput(
         NS(id, "ID"),
         label = "Select Experimental Contrast",
@@ -32,49 +34,57 @@ gseaUI <- function(id, pathway_names) {
           `actions-box` = TRUE
         )
       ),
-      numericInput(
-        NS(id, "perm"),
-        label = "Permutations",
-        value = 1e3,
-        min = 10,
-        max = Inf,
-        step = 100
+      bslib::accordion(
+        open = FALSE,
+        bslib::accordion_panel(
+          "Advanced parameters",
+          icon = icon("sliders"),
+          numericInput(
+            NS(id, "perm"),
+            label = "Permutations",
+            value = 1e3,
+            min = 10,
+            max = Inf,
+            step = 100
+          ),
+          numericInput(
+            NS(id, "size"),
+            label = "Size of random set",
+            value = 101,
+            min = 30,
+            max = Inf,
+            step = 10
+          ),
+          numericInput(
+            NS(id, "min"),
+            label = "Minimum gene set size",
+            value = 1,
+            min = 1,
+            max = Inf,
+            step = 1
+          ),
+          numericInput(
+            NS(id, "max"),
+            label = "Maximum gene set size",
+            value = 15000,
+            max = Inf,
+            min = 10
+          )
+        )
       ),
-      numericInput(
-        NS(id, "size"),
-        label = "Size of random set",
-        value = 101,
-        min = 30,
-        max = Inf,
-        step = 10
-      ),
-      numericInput(
-        NS(id, "min"),
-        label = "Minimum gene set size",
-        value = 1,
-        min = 1,
-        max = Inf,
-        step = 1
-      ),
-      numericInput(
-        NS(id, "max"),
-        label = "Maximum gene set size",
-        value = 15000,
-        max = Inf,
-        min = 10
-      ),
-      shinyWidgets::actionBttn(
-        NS(id, "run"),
-        label = "Run GSEA",
-        style = "material-flat",
-        color = "danger"
-      ),
-      downloadButton(NS(id, "download"))
+      tags$div(
+        class = "tedb-actions",
+        tedb_run_button(NS(id, "run"), "Run GSEA"),
+        tedb_download_button(NS(id, "download"))
+      )
     ),
-    mainPanel(
-      shinyWidgets::dropdownButton(
-        tags$h3("GSEA Plot:"),
-        shinyWidgets::pickerInput(
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(
+        icon("chart-line"),
+        "Enrichment plot",
+        settings_title = "GSEA plot",
+        settings = shinyWidgets::pickerInput(
           NS(id, "geneset"),
           label = "Select gene set to plot",
           choices = pathway_names,
@@ -87,11 +97,13 @@ gseaUI <- function(id, pathway_names) {
             `actions-box` = TRUE,
             container = "body"
           )
-        ),
-        status = "danger",
-        icon = icon("gear")
+        )
       ),
-      plotOutput(NS(id, "plot")),
+      plotOutput(NS(id, "plot"))
+    ),
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "GSEA results"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -185,8 +197,8 @@ gseaServer <- function(id, se, pathways, pathway_dt) {
           "adj.P.Val" = "padj"
         ),
         lazyRender = TRUE,
-        style = "bootstrap4",
-        class = 'cell-border stripe'
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
 

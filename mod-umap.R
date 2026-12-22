@@ -5,7 +5,7 @@
 
 # Function for plotting UMAP results with plotly
 plotUmap <- function(df, col) {
-  vline <- function(x = 0, color = "black") {
+  vline <- function(x = 0, color = "#7E96AE") {
     list(
       type = "line",
       y0 = 0,
@@ -17,7 +17,7 @@ plotUmap <- function(df, col) {
     )
   }
 
-  hline <- function(y = 0, color = "black") {
+  hline <- function(y = 0, color = "#7E96AE") {
     list(
       type = "line",
       x0 = 0,
@@ -59,25 +59,28 @@ plotUmap <- function(df, col) {
       yaxis = list(title = "UMAP 2"),
       showlegend = FALSE
     ) |>
+    tedb_plotly_layout() |>
     plotly::event_register("plotly_selected")
 }
 
 umapUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
-      shinyWidgets::awesomeRadio(
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "UMAP settings",
+      width = 320,
+      open = "desktop",
+      tedb_section("Data"),
+      tedb_segmented(
         NS(id, "features"),
         label = "Select features",
         choices = c(
           "Genes" = "gene",
-          "Transposable Elements" = "TE",
+          "TEs" = "TE",
           "Both" = "both"
         ),
-        selected = "gene",
-        inline = TRUE
+        selected = "gene"
       ),
-      shinyWidgets::awesomeRadio(
+      tedb_segmented(
         NS(id, "dataset"),
         label = "Select data",
         choices = c(
@@ -85,32 +88,15 @@ umapUI <- function(id) {
           "logFC" = "lfc",
           "P-value" = "p"
         ),
-        selected = "z",
-        inline = TRUE
+        selected = "z"
       ),
-      shinyWidgets::prettyCheckbox(
-        NS(id, "center"),
-        label = "Center data",
-        value = TRUE,
-        icon = icon("check"),
-        status = "success",
-        animation = "rotate"
-      ),
-      shinyWidgets::prettyCheckbox(
-        NS(id, "scale"),
-        label = "Scale data",
-        value = TRUE,
-        icon = icon("check"),
-        status = "success",
-        animation = "rotate"
-      ),
-      shinyWidgets::prettyCheckbox(
+      tedb_section("Preprocessing"),
+      bslib::input_switch(NS(id, "center"), "Center data", value = TRUE),
+      bslib::input_switch(NS(id, "scale"), "Scale data", value = TRUE),
+      bslib::input_switch(
         NS(id, "complete"),
-        label = "Use complete cases",
-        value = FALSE,
-        icon = icon("check"),
-        status = "success",
-        animation = "rotate"
+        "Use complete cases",
+        value = FALSE
       ),
       numericInput(
         NS(id, "removeVar"),
@@ -120,6 +106,7 @@ umapUI <- function(id) {
         max = 1,
         step = 0.1
       ),
+      tedb_section("UMAP"),
       numericInput(
         NS(id, "neighbors"),
         "N neighbors",
@@ -138,39 +125,44 @@ umapUI <- function(id) {
       ),
       shinyWidgets::pickerInput(
         NS(id, "metric"),
-        "metric",
+        "Metric",
         choices = c("Euclidean" = "euclidean", "Manhattan" = "manhattan"),
         selected = "euclidean"
       ),
-      shinyWidgets::actionBttn(
-        NS(id, "run"),
-        label = "Run UMAP",
-        style = "material-flat",
-        color = "danger"
+      tags$div(
+        class = "tedb-actions",
+        tedb_run_button(NS(id, "run"), "Run UMAP")
       )
     ),
-    mainPanel(
-      shinyWidgets::dropdownButton(
-        tags$h3("UMAP parameters:"),
-        selectInput(
-          NS(id, "col"),
-          label = "Color By",
-          choices = c(
-            "Epigenetic Class (fine)" = "epigenetic_class_fine",
-            "Treatment" = "treatment",
-            "Mechanism of Action" = "mechanism_of_action",
-            "Cell Line" = "cell_line",
-            "Cell Lineage" = "oncotree_lineage",
-            "Primary Disease" = "oncotree_primary_disease",
-            "BioProject" = "experiment"
-          )
-        ),
-        checkboxInput(NS(id, "legend"), label = "Show Legend", value = FALSE),
-        status = "danger",
-        icon = icon("gear")
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(
+        icon("circle-nodes"),
+        "UMAP embedding",
+        settings_title = "UMAP parameters",
+        settings = tagList(
+          selectInput(
+            NS(id, "col"),
+            label = "Color By",
+            choices = c(
+              "Epigenetic Class (fine)" = "epigenetic_class_fine",
+              "Treatment" = "treatment",
+              "Mechanism of Action" = "mechanism_of_action",
+              "Cell Line" = "cell_line",
+              "Cell Lineage" = "oncotree_lineage",
+              "Primary Disease" = "oncotree_primary_disease",
+              "BioProject" = "experiment"
+            )
+          ),
+          checkboxInput(NS(id, "legend"), label = "Show Legend", value = FALSE)
+        )
       ),
       verbatimTextOutput(NS(id, "test")),
-      plotly::plotlyOutput(NS(id, "umap")),
+      plotly::plotlyOutput(NS(id, "umap"))
+    ),
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "Contrasts"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -315,7 +307,8 @@ umapServer <- function(id, se, keep) {
           "Primary Disease" = "oncotree_primary_disease"
         ),
         lazyRender = FALSE,
-        style = "bootstrap4"
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
   })

@@ -4,9 +4,11 @@
 ## ----------------------------------------------------------------------------
 
 metaUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "Meta-analysis settings",
+      width = 320,
+      open = "desktop",
       shinyWidgets::pickerInput(
         NS(id, "method"),
         label = "Combination Method",
@@ -21,12 +23,12 @@ metaUI <- function(id) {
         ),
         selected = "Wilkinson"
       ),
-      shinyWidgets::awesomeCheckbox(
+      bslib::input_switch(
         NS(id, "logp"),
-        label = "Log Transform P-Values?",
-        value = TRUE,
-        status = "danger"
+        "Log Transform P-Values?",
+        value = TRUE
       ),
+      tedb_section("Holm / Wilkinson"),
       numericInput(
         NS(id, "min_n"),
         label = "Min N (Holm, Wilkinson)",
@@ -43,40 +45,45 @@ metaUI <- function(id) {
         max = 1,
         step = 0.1
       ),
-      shinyWidgets::actionBttn(
-        NS(id, "run"),
-        label = "Run Meta-Analysis",
-        style = "material-flat",
-        color = "danger"
-      ),
-      downloadButton(NS(id, "download"))
+      tags$div(
+        class = "tedb-actions",
+        tedb_run_button(NS(id, "run"), "Run Meta-Analysis"),
+        tedb_download_button(NS(id, "download"))
+      )
     ),
-    mainPanel(
-      shinyWidgets::dropdownButton(
-        tags$h3("Meta-Volcano parameters:"),
-        selectInput(
-          NS(id, "x"),
-          label = "x",
-          choices = c(
-            "Meta.logFC",
-            "Rep.logFC",
-            "Median.logFC",
-            "Mean.logFC",
-            "Min.logFC",
-            "Max.logFC"
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(
+        icon("object-group"),
+        "Meta-volcano",
+        settings_title = "Meta-Volcano parameters",
+        settings = tagList(
+          selectInput(
+            NS(id, "x"),
+            label = "x",
+            choices = c(
+              "Meta.logFC",
+              "Rep.logFC",
+              "Median.logFC",
+              "Mean.logFC",
+              "Min.logFC",
+              "Max.logFC"
+            ),
+            selected = "Meta.logFC"
           ),
-          selected = "Meta.logFC"
-        ),
-        selectInput(
-          NS(id, "y"),
-          label = "y",
-          choices = c("Meta.Pval", "Rep.Pval", "Combined.Pval"),
-          selected = "Meta.Pval"
-        ),
-        status = "danger",
-        icon = icon("gear")
+          selectInput(
+            NS(id, "y"),
+            label = "y",
+            choices = c("Meta.Pval", "Rep.Pval", "Combined.Pval"),
+            selected = "Meta.Pval"
+          )
+        )
       ),
-      plotly::plotlyOutput(NS(id, "metavolcano")),
+      plotly::plotlyOutput(NS(id, "metavolcano"))
+    ),
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "Combined results"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -201,7 +208,11 @@ metaServer <- function(id, se, keep) {
     # Show the metavolcano
     output$metavolcano <- plotly::renderPlotly({
       plotly::plot_ly(
-        colors = c("up" = "red2", "down" = "blue2", "mixed" = "purple2")
+        colors = c(
+          "up" = tedb_colors$up,
+          "down" = tedb_colors$down,
+          "mixed" = tedb_colors$mixed
+        )
       ) |>
         plotly::add_trace(
           data = data()[Direction == "up"],
@@ -245,6 +256,7 @@ metaServer <- function(id, se, keep) {
           yaxis = list(title = "-log10(PValue)"),
           dragmode = "lasso"
         ) |>
+        tedb_plotly_layout() |>
         plotly::event_register("plotly_selected") |>
         plotly::toWebGL()
     })
@@ -275,8 +287,8 @@ metaServer <- function(id, se, keep) {
         df,
         rownames = FALSE,
         lazyRender = TRUE,
-        style = "bootstrap4",
-        class = 'cell-border stripe'
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
 

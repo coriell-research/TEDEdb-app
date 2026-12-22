@@ -1,0 +1,326 @@
+// TEDEdb custom rules (compiled into the bslib theme)
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+// Navbar ------------------------------------------------------------------
+.navbar {
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.08), 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+
+  .tedb-brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    margin-right: 0.5rem;
+    border-radius: 0.5rem;
+    background: $tedb-accent;
+    color: #fff;
+    font-size: 0.95rem;
+  }
+
+  .tedb-brand-sub {
+    font-weight: 400;
+    opacity: 0.7;
+    margin-left: 0.4rem;
+    font-size: 0.85em;
+  }
+}
+
+.navbar .nav-link {
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+
+  &.active {
+    border-bottom-color: $tedb-accent;
+  }
+}
+
+// Sub-navigation (meta-analysis steps) -----------------------------------
+.tedb-steps {
+  > .nav {
+    gap: 0.25rem;
+    padding: 0.75rem 0 1rem;
+  }
+
+  .nav-link {
+    color: $secondary;
+    font-weight: 500;
+    border-radius: 999px;
+    padding: 0.4rem 1rem;
+
+    &:hover {
+      background: rgba($primary, 0.06);
+      color: $primary;
+    }
+
+    &.active {
+      background: $primary;
+      color: #fff;
+    }
+  }
+}
+
+// Cards -------------------------------------------------------------------
+.card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  transition: box-shadow 0.15s ease-in-out;
+
+  &:hover {
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  }
+}
+
+.card-header {
+  font-weight: 600;
+  border-bottom-color: $card-border-color;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.tedb-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  .fa, .fas, .svg-inline--fa {
+    color: $tedb-accent;
+  }
+}
+
+.tedb-gear {
+  font-size: 1rem;
+  text-decoration: none;
+
+  &:hover {
+    color: $primary !important;
+  }
+}
+
+.popover {
+  --bs-popover-max-width: 320px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.15);
+}
+
+// Sidebar -----------------------------------------------------------------
+.bslib-sidebar-layout > .sidebar {
+  background: #fff;
+
+  .sidebar-title {
+    font-weight: 600;
+    font-size: 1rem;
+    color: $primary;
+  }
+}
+
+.tedb-section {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: $secondary;
+  margin: 0.5rem 0 -0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid $card-border-color;
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
+.form-group, .shiny-input-container {
+  margin-bottom: 0.5rem;
+}
+
+.control-label, .form-label {
+  font-weight: 500;
+  font-size: 0.85rem;
+  margin-bottom: 0.3rem;
+}
+
+.tedb-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid $card-border-color;
+}
+
+// Selectize chips ---------------------------------------------------------
+.selectize-control.multi .selectize-input > div {
+  background: rgba($tedb-accent, 0.16);
+  color: darken($tedb-accent, 28%);
+  border: 0;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-weight: 500;
+}
+
+.selectize-input.focus,
+.form-control:focus,
+.form-select:focus {
+  border-color: $tedb-accent;
+  box-shadow: 0 0 0 0.2rem rgba($tedb-accent, 0.22);
+}
+
+// Segmented controls ------------------------------------------------------
+.btn-group-container-sw .btn {
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+// Tables ------------------------------------------------------------------
+table.dataTable {
+  font-size: 0.85rem;
+
+  thead th {
+    font-weight: 600;
+    color: $primary;
+    border-bottom-width: 1px !important;
+    white-space: nowrap;
+  }
+}
+
+.dataTables_wrapper .dataTables_filter input {
+  border-radius: 999px;
+  padding-left: 0.75rem;
+}
+
+// Code blocks -------------------------------------------------------------
+pre {
+  background: $primary;
+  border-left: 4px solid $tedb-accent;
+  color: #E2E8F0;
+  border-radius: $border-radius;
+  padding: 1rem 1.25rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+
+  code {
+    color: inherit;
+    background: transparent;
+  }
+}
+
+// About page --------------------------------------------------------------
+.tedb-about {
+  max-width: 880px;
+
+  h1 {
+    font-size: 1.9rem;
+    margin-bottom: 1rem;
+  }
+
+  h2 {
+    font-size: 1.35rem;
+    margin-top: 2rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid $card-border-color;
+  }
+
+  h3 {
+    font-size: 1.1rem;
+    margin-top: 1.5rem;
+    color: $primary;
+  }
+
+  p, li {
+    line-height: 1.65;
+  }
+}
+
+// QC images ---------------------------------------------------------------
+.tedb-qc-img {
+  width: 100%;
+  height: auto;
+  border-radius: $border-radius-sm;
+}
+
+// Validation / empty-state messages ----------------------------------------
+.shiny-output-error-validation {
+  color: $secondary;
+  font-style: italic;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+// Polish fixes ------------------------------------------------------------
+
+// First section directly under the sidebar title needs no divider
+.sidebar-title + .tedb-section {
+  border-top: 0;
+  padding-top: 0;
+}
+
+// Tighter spacing for switches
+.bslib-input-switch.form-switch {
+  margin-bottom: 0.35rem;
+}
+
+// bootstrap-select (shinyWidgets::pickerInput) to match form controls
+.bootstrap-select > .dropdown-toggle {
+  background: #fff;
+  border: 1px solid $input-border-color;
+  color: $body-color;
+  font-weight: 400;
+
+  &:hover, &:focus {
+    background: #fff;
+    border-color: $tedb-accent;
+  }
+}
+
+// Keep text clear of the caret in single selectize inputs
+.selectize-control.single .selectize-input {
+  padding-right: 2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Show code exactly as typed (no "<-" ligature arrows)
+pre, code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
+// Brand accents -------------------------------------------------------------
+
+// Thin orange rule under the navbar, echoing the logo tagline
+.bslib-page-navbar > .navbar,
+.navbar.fixed-top {
+  border-bottom: 3px solid $tedb-accent !important;
+}
+
+// Accordion: orange icon, navy title when open
+.accordion-button {
+  font-weight: 500;
+
+  .accordion-icon {
+    color: $tedb-accent;
+  }
+
+  &:not(.collapsed) {
+    color: $primary;
+    background: rgba($tedb-steel, 0.1);
+  }
+}
+
+// Section labels pick up the steel tone of the helix
+.tedb-section {
+  color: darken($tedb-steel, 12%);
+}
+
+// Primary (Run) button: navy with an orange hover lift
+.btn-primary:hover, .btn-primary:focus {
+  box-shadow: 0 0 0 0.2rem rgba($tedb-accent, 0.35);
+}

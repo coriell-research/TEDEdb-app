@@ -5,20 +5,11 @@
 
 # User interface for ID selection
 deUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
-      shinyWidgets::awesomeRadio(
-        NS(id, "features"),
-        label = "Select features",
-        choices = c(
-          "Genes" = "gene",
-          "Transposable Elements" = "TE",
-          "Both" = "both"
-        ),
-        selected = "gene",
-        inline = TRUE
-      ),
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "Differential expression",
+      width = 320,
+      open = "desktop",
       selectizeInput(
         NS(id, "ID"),
         label = "Select Experimental Contrast",
@@ -26,6 +17,17 @@ deUI <- function(id) {
         multiple = FALSE,
         options = list(placeholder = "e.g. Decitabine vs Control")
       ),
+      tedb_segmented(
+        NS(id, "features"),
+        label = "Select features",
+        choices = c(
+          "Genes" = "gene",
+          "TEs" = "TE",
+          "Both" = "both"
+        ),
+        selected = "gene"
+      ),
+      tedb_section("Thresholds"),
       numericInput(
         NS(id, "fdr"),
         label = "FDR Cutoff",
@@ -42,16 +44,28 @@ deUI <- function(id) {
         max = Inf,
         step = 1
       ),
-      downloadButton(NS(id, "download"))
-    ),
-    mainPanel(
-      fluidRow(
-        column(6, plotOutput(NS(id, "volcano"))),
-        column(6, plotOutput(NS(id, "ma")))
-      ),
-      fluidRow(
-        DT::dataTableOutput(NS(id, "table"))
+      tags$div(
+        class = "tedb-actions",
+        tedb_download_button(NS(id, "download"))
       )
+    ),
+    bslib::layout_columns(
+      col_widths = c(6, 6),
+      bslib::card(
+        full_screen = TRUE,
+        tedb_card_header(icon("chart-column"), "Volcano plot"),
+        plotOutput(NS(id, "volcano"))
+      ),
+      bslib::card(
+        full_screen = TRUE,
+        tedb_card_header(icon("chart-line"), "MA plot"),
+        plotOutput(NS(id, "ma"))
+      )
+    ),
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "Results"),
+      DT::dataTableOutput(NS(id, "table"))
     )
   )
 }
@@ -156,8 +170,8 @@ deServer <- function(id, se) {
         df,
         rownames = FALSE,
         lazyRender = TRUE,
-        style = "bootstrap4",
-        class = 'cell-border stripe'
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
 

@@ -4,111 +4,85 @@
 ## ----------------------------------------------------------------------------
 
 selectIdUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
-      selectizeInput(
-        NS(id, "experiment"),
-        "Experiment(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. 'PRJNA12345'")
-      ),
-      selectizeInput(
-        NS(id, "treatment"),
-        "Drug(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. Decitabine")
-      ),
-      selectizeInput(
-        NS(id, "clinical_phase"),
-        "Clinical Phase",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. Preclinical")
-      ),
-      selectizeInput(
-        NS(id, "epigenetic_class"),
-        "Epigenetic Class(es)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. Reader")
-      ),
-      selectizeInput(
-        NS(id, "epigenetic_class_fine"),
-        "Epigenetic Class(es) - Fine",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. HDACi")
-      ),
-      selectizeInput(
-        NS(id, "mechanism_of_action"),
-        "Mechanism of Action",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. cdk inhibitor")
-      ),
-      selectizeInput(
-        NS(id, "targets"),
-        "Target(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. CDK12")
-      ),
-      selectizeInput(
-        NS(id, "stripped_cell_line"),
-        "Cell Line(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. SW48")
-      ),
-      selectizeInput(
-        NS(id, "oncotree_primary_disease"),
-        "Primary Disease(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. Acute Myeloid Leukemia")
-      ),
-      selectizeInput(
-        NS(id, "oncotree_lineage"),
-        "Lineage(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. Breast")
-      ),
-      selectizeInput(
-        NS(id, "sample_collection_site"),
-        "Collection Site(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. Colon")
-      ),
-      selectizeInput(
-        NS(id, "outlier_flags"),
-        "Outlier Flag(s)",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. None")
-      ),
+  filter_input <- function(name, label, placeholder) {
+    selectizeInput(
+      NS(id, name),
+      label,
+      choices = NULL,
+      multiple = TRUE,
+      options = list(placeholder = placeholder)
+    )
+  }
 
-      tags$hr(),
-
-      # Dynamic selection of additional variables
-      selectizeInput(
-        NS(id, "additional_vars"),
-        "Filter by additional variables:",
-        choices = NULL,
-        multiple = TRUE,
-        options = list(placeholder = "e.g. dose")
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "Filter contrasts",
+      width = 340,
+      open = "desktop",
+      bslib::accordion(
+        open = c("Study", "Drug"),
+        bslib::accordion_panel(
+          "Study",
+          icon = icon("book-open"),
+          filter_input("experiment", "Experiment(s)", "e.g. 'PRJNA12345'"),
+          filter_input("outlier_flags", "Outlier Flag(s)", "e.g. None")
+        ),
+        bslib::accordion_panel(
+          "Drug",
+          icon = icon("pills"),
+          filter_input("treatment", "Drug(s)", "e.g. Decitabine"),
+          filter_input("clinical_phase", "Clinical Phase", "e.g. Preclinical"),
+          filter_input("epigenetic_class", "Epigenetic Class(es)", "e.g. Reader"),
+          filter_input(
+            "epigenetic_class_fine",
+            "Epigenetic Class(es) - Fine",
+            "e.g. HDACi"
+          ),
+          filter_input(
+            "mechanism_of_action",
+            "Mechanism of Action",
+            "e.g. cdk inhibitor"
+          ),
+          filter_input("targets", "Target(s)", "e.g. CDK12")
+        ),
+        bslib::accordion_panel(
+          "Biology",
+          icon = icon("dna"),
+          filter_input("stripped_cell_line", "Cell Line(s)", "e.g. SW48"),
+          filter_input(
+            "oncotree_primary_disease",
+            "Primary Disease(s)",
+            "e.g. Acute Myeloid Leukemia"
+          ),
+          filter_input("oncotree_lineage", "Lineage(s)", "e.g. Breast"),
+          filter_input(
+            "sample_collection_site",
+            "Collection Site(s)",
+            "e.g. Colon"
+          )
+        ),
+        bslib::accordion_panel(
+          "Additional variables",
+          icon = icon("sliders"),
+          # Dynamic selection of additional variables
+          selectizeInput(
+            NS(id, "additional_vars"),
+            "Filter by additional variables:",
+            choices = NULL,
+            multiple = TRUE,
+            options = list(placeholder = "e.g. dose")
+          ),
+          uiOutput(NS(id, "dynamic_filters_ui"))
+        )
       ),
-
-      uiOutput(NS(id, "dynamic_filters_ui")),
-
-      tags$hr(),
-      downloadButton(NS(id, "download"))
+      tags$div(
+        class = "tedb-actions",
+        tedb_download_button(NS(id, "download"))
+      )
     ),
-    mainPanel(
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("table"), "Selected contrasts"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -241,7 +215,8 @@ selectIdServer <- function(id, se, choices) {
             "Primary Disease" = "oncotree_primary_disease"
           ),
           lazyRender = FALSE,
-          style = "bootstrap4",
+          style = "auto",
+          class = "table table-hover table-sm",
           filter = "top"
         )
       },

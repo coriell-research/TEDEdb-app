@@ -4,20 +4,22 @@
 ## ----------------------------------------------------------------------------
 
 rankUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
-      shinyWidgets::awesomeRadio(
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "Ranking settings",
+      width = 320,
+      open = "desktop",
+      tedb_segmented(
         NS(id, "features"),
         label = "Select features",
         choices = c(
           "Genes" = "gene",
-          "Transposable Elements" = "TE",
+          "TEs" = "TE",
           "Both" = "both"
         ),
-        selected = "gene",
-        inline = TRUE
+        selected = "gene"
       ),
+      tedb_section("Thresholds"),
       numericInput(
         NS(id, "fdr"),
         label = "FDR cutoff",
@@ -34,9 +36,14 @@ rankUI <- function(id) {
         max = Inf,
         step = 0.5
       ),
-      downloadButton(NS(id, "download"))
+      tags$div(
+        class = "tedb-actions",
+        tedb_download_button(NS(id, "download"))
+      )
     ),
-    mainPanel(
+    bslib::card(
+      full_screen = TRUE,
+      tedb_card_header(icon("ranking-star"), "Ranked expression"),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
@@ -149,7 +156,8 @@ rankServer <- function(id, se, keep) {
           "Primary Disease" = "oncotree_primary_disease"
         ),
         lazyRender = FALSE,
-        style = "bootstrap4"
+        style = "auto",
+        class = "table table-hover table-sm"
       )
     })
 

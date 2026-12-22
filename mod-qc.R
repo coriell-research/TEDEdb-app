@@ -4,9 +4,11 @@
 ## ----------------------------------------------------------------------------
 
 qcPlotsUI <- function(id) {
-  sidebarLayout(
-    sidebarPanel(
-      width = 3,
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      title = "BioProject QC",
+      width = 320,
+      open = "desktop",
       selectizeInput(
         NS(id, "selected_project"),
         label = "Select Experiment",
@@ -14,21 +16,23 @@ qcPlotsUI <- function(id) {
         multiple = FALSE,
         options = list(placeholder = "e.g. PRJNA12345")
       ),
-    ),
-    mainPanel(
-      uiOutput(NS(id, "qc_plots_grid")),
-
-      tags$hr(style = "margin-top: 30px; margin-bottom: 30px;"),
-
       tags$div(
-        style = "margin-bottom: 40px;",
-        tags$h4("Download locus-level quants and metadata"),
+        class = "form-text",
+        "QC figures and download instructions are shown for the selected BioProject."
+      )
+    ),
+    uiOutput(NS(id, "qc_plots_grid")),
+    bslib::card(
+      tedb_card_header(icon("download"), "Download locus-level quants and metadata"),
+      bslib::card_body(
         tags$p(
+          class = "text-secondary",
           "Copy and run the snippet below in your terminal to download ",
           "the locus-level data and annotations for this experiment."
         ),
         uiOutput(NS(id, "code_template")),
         tags$p(
+          class = "text-secondary mt-3",
           "Then copy and run the snippet below in your local R session to ",
           "create a SummarizedExperiment for the locus-level counts."
         ),
@@ -69,25 +73,24 @@ qcPlotsServer <- function(id, se) {
           plot$file
         )
 
-        column(
-          width = 6,
-          tags$div(
-            style = "text-align: center; margin-bottom: 30px;",
-            tags$h5(
-              plot$title,
-              style = "font-weight: 600; margin-bottom: 10px;"
-            ),
+        bslib::card(
+          full_screen = TRUE,
+          tedb_card_header(plot$title),
+          bslib::card_body(
+            class = "p-2",
             tags$img(
               src = img_url,
               alt = paste(plot$title, "for", input$selected_project),
-              style = "max-width: 100%; height: auto; border: 1px solid #dee2e6; border-radius: 4px; padding: 5px; box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,0.075);"
+              class = "tedb-qc-img",
+              loading = "lazy"
             )
           )
         )
       })
 
-      fluidRow(
-        do.call(tagList, plot_tags)
+      do.call(
+        bslib::layout_column_wrap,
+        c(list(width = "420px"), plot_tags)
       )
     })
 
