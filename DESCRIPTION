@@ -1,4 +1,4 @@
-Package: TEDEdb-app
+Package: TEDEdb.app
 Title: Shiny Application for TEDEdb
 Version: 0.0.1
 Authors@R: 
@@ -13,30 +13,38 @@ biocViews:
 Depends:
   R (>= 4.1.0)
 Imports:
+  AnnotationDbi,
+  BiocParallel,
   BiocSingular,
   bslib (>= 0.9.0),
   clusterProfiler,
   coriell,
   data.table,
-  DelayedArray,
-  DelayedMatrixStats,
   DT,
   enrichplot,
   fgsea,
   ggplot2,
-  HDF5Array,
+  GO.db,
+  grDevices,
   htmltools,
   markdown,
+  matrixStats,
   metapod,
   org.Hs.eg.db,
   PCAtools,
   plotly,
+  qs2,
+  S4Vectors,
   sass,
   shiny (>= 1.8.1),
   shinyWidgets,
+  stats,
   SummarizedExperiment,
-  thematic,
   tools,
-  uwot
+  utils,
+  uwot,
+  zip
+Suggests:
+  HDF5Array
 Remotes:
   coriell-research/coriell

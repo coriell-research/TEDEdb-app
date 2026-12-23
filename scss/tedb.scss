@@ -125,7 +125,6 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: $secondary;
   margin: 0.5rem 0 -0.25rem;
   padding-top: 0.75rem;
   border-top: 1px solid $card-border-color;
@@ -297,8 +296,18 @@ pre, code {
 
 // Thin orange rule under the navbar, echoing the logo tagline
 .bslib-page-navbar > .navbar,
-.navbar.fixed-top {
+.navbar.static-top {
   border-bottom: 3px solid $tedb-accent !important;
+}
+
+// Keep the static-top navbar on screen while scrolling. Unlike fixed-top this
+// needs no hard-coded body padding, so a wrapped (two-line) navbar never
+// covers the page content.
+.bslib-page-navbar > .navbar,
+.navbar.static-top {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
 }
 
 // Accordion: orange icon, navy title when open

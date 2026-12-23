@@ -24,9 +24,12 @@ tedb_theme <- bslib::bs_theme(
   success = "#16A34A",
   warning = "#D97706",
   danger = "#DC2626",
-  base_font = bslib::font_google("Inter", wght = c(400, 500, 600, 700)),
-  heading_font = bslib::font_google("Inter Tight", wght = c(500, 600, 700)),
-  code_font = bslib::font_google("JetBrains Mono"),
+  # local = FALSE: the browser loads the fonts from Google Fonts, so the R
+  # process never has to download them (works on servers without outbound
+  # internet or with a cold sass cache; clients fall back to system fonts)
+  base_font = bslib::font_google("Inter", wght = c(400, 500, 600, 700), local = FALSE),
+  heading_font = bslib::font_google("Inter Tight", wght = c(500, 600, 700), local = FALSE),
+  code_font = bslib::font_google("JetBrains Mono", local = FALSE),
   "font-size-base" = "0.925rem",
   "border-radius" = "0.6rem",
   "border-radius-sm" = "0.4rem",
@@ -40,7 +43,8 @@ tedb_theme <- bslib::bs_theme(
   "tedb-accent" = tedb_colors$orange,
   "tedb-steel" = tedb_colors$steel
 ) |>
-  bslib::bs_add_rules(sass::sass_file("www/tedb.scss"))
+  # Kept outside www/ so the SCSS source is not served publicly
+  bslib::bs_add_rules(sass::sass_file("scss/tedb.scss"))
 
 # Card header with a title on the left and an optional gear popover on the right
 tedb_card_header <- function(title, ..., settings = NULL, settings_title = "Plot settings") {
@@ -121,5 +125,8 @@ tedb_plotly_layout <- function(p) {
     plotly::config(displaylogo = FALSE)
 }
 
-# Table defaults: let wide tables scroll horizontally inside their cards
+# Table defaults: let wide tables scroll horizontally inside their cards.
+# Note: a module that passes its own `options = list(...)` to DT::datatable()
+# replaces these defaults entirely (they are not merged), so such modules must
+# include scrollX = TRUE themselves.
 options(DT.options = list(scrollX = TRUE))

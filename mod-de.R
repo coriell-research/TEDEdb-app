@@ -1,7 +1,11 @@
 ## Differential expression plots for single contrasts
 ##
-##
+## Volcano plot, MA plot and results table for one contrast. Features that were
+## not tested in the contrast are NA in every assay and are dropped.
 ## ----------------------------------------------------------------------------
+
+DE_DEFAULT_ID <- "PRJNA413957.YB5.HH1.10uM_vs_DMSO_96hr"
+DE_ASSAYS <- c("logFC", "z", "P.Value", "adj.P.Val", "SE")
 
 # User interface for ID selection
 deUI <- function(id) {
@@ -44,6 +48,10 @@ deUI <- function(id) {
         max = Inf,
         step = 1
       ),
+      helpText(
+        "FDR (adj.P.Val) was computed jointly over genes and TEs within each",
+        "contrast, so the TE-only view is not an FDR controlled within TEs."
+      ),
       tags$div(
         class = "tedb-actions",
         tedb_download_button(NS(id, "download"))
@@ -70,144 +78,155 @@ deUI <- function(id) {
   )
 }
 
-# Display metadata data of selections and return vector of selected IDs
-deServer <- function(id, se) {
+# Single-contrast DE results. `ids` is the character vector of contrast ids.
+deServer <- function(id, se, ids) {
   moduleServer(id, function(input, output, session) {
-    choices <- sort(unique(se[["id"]]))
+    ids <- sort(unique(ids))
     updateSelectizeInput(
       session,
       "ID",
-      choices = choices,
-      selected = "PRJNA413957.YB5.HH1.10uM_vs_DMSO_96hr",
+      choices = ids,
+      selected = if (DE_DEFAULT_ID %in% ids) DE_DEFAULT_ID else ids[1],
       server = TRUE
     )
 
+    ftype <- SummarizedExperiment::rowData(se)$feature_type
+
+    # Results for one contrast, read straight from the in-memory assays.
+    # Treat as read-only: it is shared through the cache.
     data <- reactive({
-      req(input$ID)
+      req(input$ID, input$features)
+      j <- match(input$ID, colnames(se))
+      validate(need(!is.na(j), "Unknown contrast id."))
+      rows <- which(feature_rows(se, input$features))
 
-      keep_rows <- switch(
-        input$features,
-        gene = SummarizedExperiment::rowData(se)$feature_type == "Gene",
-        TE = SummarizedExperiment::rowData(se)$feature_type == "TE",
-        both = SummarizedExperiment::rowData(se)$feature_type %in%
-          c("Gene", "TE")
+      df <- data.table::data.table(
+        feature_id = rownames(se)[rows],
+        feature_type = ftype[rows]
       )
-      keep_col <- input$ID
-      filtered <- se[keep_rows, keep_col]
-
-      # Extract assay data as a data.table for plotting
-      assay_data <- lapply(names(SummarizedExperiment::assays(filtered)), \(x) {
-        SummarizedExperiment::assay(filtered, x)
-      })
-      df <- as.data.frame(do.call(SummarizedExperiment::cbind, assay_data))
-      colnames(df) <- names(SummarizedExperiment::assays(filtered))
-      data.table::setDT(df, keep.rownames = "feature_id")
-      df <- df[!is.na(adj.P.Val), ]
-      setorder(df, adj.P.Val)
-
-      showNotification(
-        "Creating Volcano Plot...",
-        type = "message",
-        duration = 5,
-        closeButton = TRUE
-      )
-      showNotification(
-        "Creating MA Plot...",
-        type = "message",
-        duration = 5,
-        closeButton = TRUE
+      for (a in DE_ASSAYS) {
+        m <- SummarizedExperiment::assay(se, a, withDimnames = FALSE)
+        data.table::set(df, j = a, value = m[rows, j])
+      }
+      data.table::set(df, j = "AveExpr", value = ave_expr(se, rows, input$ID)[, 1])
+      data.table::setcolorder(
+        df,
+        c("feature_id", "feature_type", "logFC", "AveExpr", "z",
+          "P.Value", "adj.P.Val", "SE")
       )
 
-      return(df)
+      # Untested features are NA in every assay
+      df <- df[!is.na(adj.P.Val)]
+      data.table::setorder(df, adj.P.Val)
+      df
+    }) |>
+      bindCache(input$ID, input$features)
+
+    thresholds <- reactive({
+      validate(
+        need(
+          isTruthy(input$fdr) && input$fdr > 0 && input$fdr <= 1,
+          "FDR cutoff must be in (0, 1]."
+        ),
+        need(
+          isTruthy(input$fc) && input$fc >= 1,
+          "Fold-change cutoff must be >= 1."
+        )
+      )
+      list(fdr = input$fdr, fc = input$fc, lfc = log2(input$fc))
+    }) |>
+      debounce(500)
+
+    ptitle <- reactive({
+      gsub("_vs_", " vs ", sub("^PRJNA[0-9]+\\.", "", input$ID))
+    })
+
+    plot_data <- reactive({
+      df <- data()
+      validate(need(nrow(df) > 0, "No tested features of this type in this contrast."))
+      df
     })
 
     vplot <- reactive({
-      ptitle <- gsub("_vs_", " vs ", gsub("PRJNA[0-9]+\\.", "", input$ID))
+      th <- thresholds()
       coriell::plot_volcano(
-        df = data(),
+        df = plot_data(),
         y = "adj.P.Val",
-        fdr = input$fdr,
-        lfc = log2(input$fc),
+        fdr = th$fdr,
+        lfc = th$lfc,
         up_shape = 16,
         down_shape = 16,
         nonde_shape = "."
       ) +
-        ggplot2::ggtitle(ptitle) +
+        ggplot2::ggtitle(ptitle()) +
         coriell::theme_coriell()
     })
-    output$volcano <- renderPlot(vplot())
+    output$volcano <- renderPlot(vplot()) |>
+      bindCache(input$ID, input$features, thresholds()$fdr, thresholds()$fc)
 
     maplot <- reactive({
-      ptitle <- gsub("_vs_", " vs ", gsub("PRJNA[0-9]+\\.", "", input$ID))
+      th <- thresholds()
       coriell::plot_md(
-        df = data(),
+        df = plot_data(),
         x = "AveExpr",
         sig_col = "adj.P.Val",
-        fdr = input$fdr,
-        lfc = log2(input$fc),
+        fdr = th$fdr,
+        lfc = th$lfc,
         up_shape = 16,
         down_shape = 16,
         nonde_shape = "."
       ) +
-        ggplot2::ggtitle(ptitle) +
+        ggplot2::ggtitle(ptitle()) +
         coriell::theme_coriell()
     })
-    output$ma <- renderPlot(maplot())
+    output$ma <- renderPlot(maplot()) |>
+      bindCache(input$ID, input$features, thresholds()$fdr, thresholds()$fc)
 
     output$table <- DT::renderDataTable({
       df <- data()
-      cols <- c("logFC", "AveExpr", "z", "P.Value", "adj.P.Val", "SE")
-      df[, (cols) := lapply(.SD, round, 2), .SDcols = cols]
-
-      validate(
-        need(
-          is.data.frame(df) && nrow(df) > 0,
-          "Please select an experimental contrast to view results."
-        )
-      )
+      validate(need(nrow(df) > 0, "No tested features of this type in this contrast."))
 
       DT::datatable(
         df,
         rownames = FALSE,
-        lazyRender = TRUE,
+        selection = "none",
         style = "auto",
         class = "table table-hover table-sm"
-      )
+      ) |>
+        DT::formatRound(c("logFC", "AveExpr", "z", "SE"), digits = 2) |>
+        DT::formatSignif(c("P.Value", "adj.P.Val"), digits = 3)
     })
 
     output$download <- downloadHandler(
       filename = function() {
         paste0(
           "differential-expression_",
-          format(Sys.time(), "%Y-%m-%d"),
+          safe_name(input$ID),
+          "_",
+          input$features,
+          "_",
+          format(Sys.Date(), "%Y-%m-%d"),
           ".zip"
         )
       },
       content = function(file) {
-        tmp <- tempdir()
+        th <- thresholds()
+        df <- data.table::copy(data())
+        df[, call := data.table::fcase(
+          adj.P.Val < th$fdr & abs(logFC) > th$lfc & logFC > 0, "up",
+          adj.P.Val < th$fdr & abs(logFC) > th$lfc & logFC < 0, "down",
+          default = "ns"
+        )]
+        df[, `:=`(contrast = input$ID, fdr_cutoff = th$fdr, fc_cutoff = th$fc)]
+        data.table::setcolorder(df, "contrast")
 
-        data_path <- file.path(tmp, "data.tsv")
-        volcano_path <- file.path(tmp, "volcano-plot.pdf")
-        ma_path <- file.path(tmp, "ma-plot.pdf")
-
-        data.table::fwrite(data(), data_path, sep = "\t")
-        ggplot2::ggsave(
-          volcano_path,
-          plot = vplot(),
-          device = "pdf",
-          width = 8,
-          height = 6
-        )
-        ggplot2::ggsave(
-          ma_path,
-          plot = maplot(),
-          device = "pdf",
-          width = 8,
-          height = 6
-        )
-        files <- c(data_path, volcano_path, ma_path)
-
-        zip(zipfile = file, files = files, flags = "-j")
+        write_zip(file, function(d) {
+          paths <- file.path(d, c("data.tsv", "volcano-plot.pdf", "ma-plot.pdf"))
+          data.table::fwrite(df, paths[1], sep = "\t")
+          ggplot2::ggsave(paths[2], plot = vplot(), device = "pdf", width = 8, height = 6)
+          ggplot2::ggsave(paths[3], plot = maplot(), device = "pdf", width = 8, height = 6)
+          paths
+        })
       },
       contentType = "application/zip"
     )
