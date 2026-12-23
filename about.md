@@ -5,6 +5,11 @@ processing pipeline into an interactive meta-analysis framework. The app allows
 for clustering of DE results, dimensionality reduction, exploration of volcano 
 and MA plots, gene set enrichment, and over-representation analysis. 
 
+## Publication
+
+If you use TEDEdb, please see and cite the accompanying publication: 
+[TEDEdb: A multicohort analysis and resource for transposable element differential expression in cancer](https://www.pnas.org/doi/10.1073/pnas.2615533123).
+
 ## Meta-analysis
 
 The meta-analysis tab enables the exploration of DE results across many 

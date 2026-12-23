@@ -35,7 +35,7 @@ ui <- bslib::page_navbar(
   title = tags$span(
     tags$span(class = "tedb-brand-mark", icon("dna")),
     "TEDEdb",
-    tags$span(class = "tedb-brand-sub d-none d-lg-inline", "TE Differential Expression")
+    tags$span(class = "tedb-brand-sub d-none d-lg-inline", "Transposable Element Differential Expression Database")
   ),
   window_title = "TEDEdb",
   theme = tedb_theme,
