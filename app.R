@@ -15,7 +15,8 @@ source("mod-qc.R")
 source("theme.R")
 
 # Load global data
-# In-memory SummarizedExperiment of DE results (see scripts/convert-appdata.R)
+# In-memory SummarizedExperiment of DE results and GSEA gene sets
+# (built by TEDEdb/scripts/05_create-appdata.R)
 se <- qs2::qs_read("data/se.qs2", nthreads = 2)
 coldata <- prepare_coldata(se)
 choices <- sapply(
@@ -24,8 +25,14 @@ choices <- sapply(
   simplify = FALSE
 )
 
-# MSigDB collections offered in GSEA (h, c2, c5, c6, c7)
-pathways <- readRDS("data/pathways.rds")
+# MSigDB collections offered in GSEA (h, c2, c5, c6, c7), stored with the SE
+pathways <- S4Vectors::metadata(se)$gene_sets
+if (is.null(pathways)) {
+  stop(
+    "data/se.qs2 has no metadata(se)$gene_sets. Rebuild it with ",
+    "TEDEdb/scripts/05_create-appdata.R."
+  )
+}
 
 # GO term-to-gene table for over-representation (built and cached on first run)
 go_annotation <- load_go_annotation("data/go_annotation.rds")

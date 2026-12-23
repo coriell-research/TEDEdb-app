@@ -4,6 +4,11 @@
 ## are ranked by the limma TREAT z statistic; genes not tested in the contrast
 ## (NA) are excluded.
 ##
+## Gene sets come from S4Vectors::metadata(se)$gene_sets: a named list of
+## MSigDB collections (h, c2, c5, c6, c7), each a named list of gene symbols
+## restricted to the database's genes. The MSigDB release is recorded in
+## metadata(se)$build$gene_sets.
+##
 ## ----------------------------------------------------------------------------
 
 # MSigDB collections that can be offered, in display order

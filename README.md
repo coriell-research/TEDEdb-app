@@ -10,19 +10,8 @@ The app expects a `data/` directory (not tracked in git) next to `app.R`:
 
 | File | Description |
 |------|-------------|
-| `data/se.qs2` | A `SummarizedExperiment` (features x contrasts) of DE results, saved with `qs2::qs_save()`. Assays are plain in-memory double matrices: `logFC`, `z`, `P.Value`, `adj.P.Val` and `SE`. Features that were not tested in a contrast are `NA` in every assay (they are not imputed). Average expression is constant within a BioProject, so it is stored once per BioProject in `S4Vectors::metadata(se)$AveExpr_bp` (features x BioProjects). `rowData` has `feature_type` (`"Gene"`/`"TE"`), `gene_id` (Ensembl ID with version, `NA` for TEs) and the TE `class`/`family`/`subfamily`. `colData` holds the contrast metadata used by the filters. |
-| `data/pathways.rds` | MSigDB gene sets for GSEA, a named list of collections trimmed to the ones the app offers: `h`, `c2`, `c5`, `c6`, `c7`. |
+| `data/se.qs2` | A `SummarizedExperiment` (features x contrasts) of DE results, built by `scripts/05_create-appdata.R` in [coriell-research/TEDEdb](https://github.com/coriell-research/TEDEdb) and saved with `qs2::qs_save()`. Assays are plain in-memory double matrices: `logFC`, `z`, `P.Value`, `adj.P.Val` and `SE`. Features that were not tested in a contrast are `NA` in every assay (they are not imputed). Average expression is constant within a BioProject, so it is stored once per BioProject in `S4Vectors::metadata(se)$AveExpr_bp` (features x BioProjects). The MSigDB gene sets for GSEA are stored in `S4Vectors::metadata(se)$gene_sets`: a named list of the collections the app offers (`h`, `c2`, `c5`, `c6`, `c7`), each a named list of gene symbols restricted to the database's genes. They are built with `msigdbr`, and the MSigDB release is recorded in `metadata(se)$build$gene_sets`. `rowData` has `feature_type` (`"Gene"`/`"TE"`), `gene_id` (Ensembl ID with version, `NA` for TEs) and the TE `class`/`family`/`subfamily`. `colData` holds the contrast metadata used by the filters. |
 | `data/go_annotation.rds` | GO term-to-gene table used by the over-representation tab. You do not need to download it: the app builds it from `org.Hs.eg.db`/`GO.db` and caches it here on first start. That first start is slower. If `data/` is not writable, the table cannot be cached and is rebuilt on every start. |
-
-### Migrating legacy appdata
-
-Older appdata releases shipped an HDF5-backed `data/se_hdf5/` directory. In those releases untested features were imputed (logFC = 0, z = 0, P.Value = 1), and `AveExpr` was stored once per contrast. To convert one into the current format, run this from the app directory:
-
-```bash
-Rscript scripts/convert-appdata.R data
-```
-
-The script needs `HDF5Array`, which is listed under `Suggests`. The app itself does not need it. The script restores the original missingness, collapses `AveExpr` to one column per BioProject, checks the result, and writes `data/se.qs2`. If `data/pathways.rds` holds more collections than the app offers, the script also trims it. Once `data/se.qs2` exists, you can delete `data/se_hdf5/`. The app no longer uses `data/pathway_dt.tsv.gz` either.
 
 ### Memory requirements
 
