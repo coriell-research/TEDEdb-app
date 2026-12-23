@@ -38,9 +38,9 @@ The available options for PCA are:
 
 - **Center data?**: Whether or not the input data should be mean-centered prior to performing PCA
 - **Scale data?**: Whether or not the input data should be scaled prior to performing PCA
-- **Use complete cases?**: Should only features present across all contrasts be used in 
-the PCA computation? If complete cases is not selected then default values 
-are imputed for each data type (logFC=0, P.Value=1, z-statistic=0, t-statistic=0).
+- **Use complete cases?**: Should only features tested in every selected contrast be used in 
+the PCA computation? If complete cases is not selected, untested values are 
+set to 0 (i.e. "no change") for every data type.
 - **Number of components**: How many components should be calculated when performing PCA
 - **Remove proportion low variance features**: Removes this proportion of features 
 in the selected data by unsupervised variance across all contrasts. If left blank 
@@ -61,15 +61,15 @@ plot.
 Like PCA, UMAP is performed on data from the selected contrasts. The user can opt 
 to perform UMAP on either the genes alone, TEs alone, or both. The input data values 
 for UMAP are one of the values computed from the differential expression analysis 
-for a particular feature, e.g. logFC, t-statistic, P-value, or z-statistic. 
+for a particular feature, e.g. logFC, P-value, or z-statistic. 
 
 The available options for UMAP are:
 
 - **Center data?**: Whether or not the input data should be mean-centered prior to performing UMAP
 - **Scale data?**: Whether or not the input data should be scaled prior to performing UMAP
-- **Use complete cases?**: Should only features present across all contrasts be used in 
-the UMAP computation? If complete cases is not selected then default values 
-are imputed for each data type (logFC=0, P.Value=1, z-statistic=0, t-statistic=0).
+- **Use complete cases?**: Should only features tested in every selected contrast be used in 
+the UMAP computation? If complete cases is not selected, untested values are 
+set to 0 (i.e. "no change") for every data type.
 - **Remove proportion low variance features**: Removes this proportion of features 
 in the selected data by unsupervised variance across all contrasts. If left blank 
 then only features with constant variance are removed prior to downstream 
@@ -140,20 +140,39 @@ is displayed for the most significant result by default. Users can use the gear
 icon in the top left of the plot to create an enrichment plot for any available 
 contrast. A results table is displayed below the plot. 
 
-NOTE: GSEA is performed only on the genes from the differential expression 
-analysis. The ranking stat used for GSEA is the z-statistic which is computed 
-from the moderated t-statistic of the differential expression results.
+NOTE: GSEA is performed only on the genes tested in the selected contrast. The 
+ranking stat used for GSEA is the z-statistic. It is derived from the limma 
+TREAT test (see *Notes on the data* below), so genes with small fold changes 
+all get a z of exactly 0 and form large tied blocks in the ranking.
 
 ## Over-representation
 
 The over-representation tab enables interactive over-representation analysis 
-between sets of selected features using the `clusterProfiler::enrichGO()` 
-function for the selected contrast. Users can select the ontology set to 
+between sets of selected features using the `clusterProfiler::enricher()` 
+function (with GO annotations from `org.Hs.eg.db`) for the selected contrast. Users can select the ontology set to 
 perform GO analysis on and an FDR cutoff for defining significant genes in the
 study. After performing GO analysis, a dotplot and network graph of the 
 significantly enriched terms is displayed for each gene set 
 (up or down-regulated). 
 
 NOTE: GO is performed only on the genes from the differential expression 
-analysis. the background gene set used is comprised of all genes observed in 
-that particular study.
+analysis. The background gene set is made up of all genes tested in 
+that particular contrast.
+
+## Notes on the data
+
+- **z-statistic**: the z-statistic is derived from the limma TREAT test 
+(`limma::treat()`), which tests for fold changes greater than a minimum 
+threshold (log2(1.2)) rather than for any change. Features whose 
+|logFC| is at or below that threshold have a z-statistic of exactly 0.
+- **FDR**: the adjusted p-values (FDR) were computed jointly over genes and TEs 
+within each contrast. The Gene-only and TE-only views use these same 
+adjusted p-values. They are not re-adjusted within each feature type.
+- **Untested features**: a feature that was not tested in a contrast 
+(e.g. filtered out for low expression) has no value in that contrast. Such 
+features are left out of the DE, GSEA, over-representation, meta-analysis and 
+ranking results. They are not imputed. The only exceptions are PCA and UMAP: 
+there, untested values are set to 0 unless *Use complete cases?* is selected.
+- **Meta-analysis**: the p-value combination methods assume independent tests. 
+Many contrasts in the database share control samples, so combined p-values 
+across such contrasts can be overly optimistic.

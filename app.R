@@ -2,6 +2,7 @@ suppressPackageStartupMessages(library(shiny))
 suppressPackageStartupMessages(library(data.table))
 
 # Load modules
+source("utils.R")
 source("mod-selectIds.R")
 source("mod-pca.R")
 source("mod-umap.R")
@@ -14,22 +15,22 @@ source("mod-qc.R")
 source("theme.R")
 
 # Load global data
-se <- HDF5Array::loadHDF5SummarizedExperiment("data/se_hdf5")
-DelayedArray::setAutoBlockSize(250e6)
-choices <- lapply(SummarizedExperiment::colData(se), \(x) sort(unique(x)))
-
-pathways <- readRDS("data/pathways.rds")
-pathway_dt <- data.table::fread(
-  "data/pathway_dt.tsv.gz",
-  sep = "\t",
-  colClasses = c("character", "character"),
-  key = "Name"
+# In-memory SummarizedExperiment of DE results (see scripts/convert-appdata.R)
+se <- qs2::qs_read("data/se.qs2", nthreads = 2)
+coldata <- prepare_coldata(se)
+choices <- sapply(
+  names(coldata),
+  \(col) filter_choices(coldata[[col]], col),
+  simplify = FALSE
 )
 
-# App ---------------------------------------------------------------------
+# MSigDB collections offered in GSEA (h, c2, c5, c6, c7)
+pathways <- readRDS("data/pathways.rds")
 
-# Let ggplot2 output follow the bslib theme (fonts, colors)
-thematic::thematic_shiny(font = "auto")
+# GO term-to-gene table for over-representation (built and cached on first run)
+go_annotation <- load_go_annotation("data/go_annotation.rds")
+
+# App ---------------------------------------------------------------------
 
 ui <- bslib::page_navbar(
   title = tags$span(
@@ -43,11 +44,10 @@ ui <- bslib::page_navbar(
   navbar_options = bslib::navbar_options(
     bg = tedb_colors$navy,
     theme = "dark",
-    position = "fixed-top"
+    position = "static-top"
   ),
   header = tagList(
     useBusyIndicators(),
-    tags$style("body { padding-top: 4.25rem; }")
   ),
   bslib::nav_panel(
     "Meta-Analysis",
@@ -91,7 +91,7 @@ ui <- bslib::page_navbar(
   bslib::nav_panel(
     "GSEA",
     icon = icon("chart-line"),
-    gseaUI("gsea", pathway_dt[, Name])
+    gseaUI("gsea", names(pathways))
   ),
   bslib::nav_panel(
     "Over-representation",
@@ -140,15 +140,15 @@ ui <- bslib::page_navbar(
 )
 
 server <- function(input, output, session) {
-  selected <- selectIdServer("ids", se, choices)
+  selected <- selectIdServer("ids", coldata, choices)
   pcaServer("pca", se, selected)
   umapServer("umap", se, selected)
   metaServer("meta", se, selected)
   rankServer("rank", se, selected)
-  deServer("de", se)
-  gseaServer("gsea", se, pathways, pathway_dt)
-  overrepServer("overrep", se)
-  qcPlotsServer("qc", se)
+  deServer("de", se, choices$id)
+  gseaServer("gsea", se, pathways, choices$id)
+  overrepServer("overrep", se, go_annotation, choices$id)
+  qcPlotsServer("qc", choices$experiment)
 }
 
 shinyApp(ui, server)

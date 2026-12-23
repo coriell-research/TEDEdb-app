@@ -1,7 +1,84 @@
 ## Display BioProject level results
 ##
-##
+## QC figures and download instructions for a single BioProject. All content is
+## static HTML pointing at the public TEDEdb file server.
 ## ----------------------------------------------------------------------------
+
+QC_BASE_URL <- "https://data.coriell.org/TEDEdb"
+QC_DEFAULT_PROJECT <- "PRJNA244098"
+
+# QC figures generated for every BioProject (some may be missing on the server)
+QC_FIGURES <- list(
+  list(file = "abundance-hist.png", title = "Abundance Histogram"),
+  list(file = "logCPM-boxplots.png", title = "RLE Boxplots"),
+  list(file = "logCPM-density.png", title = "logCPM Density"),
+  list(file = "pca-biplot.png", title = "PCA Plot"),
+  list(file = "quantro-plot.png", title = "Quantro Plot"),
+  list(file = "sa-plot.png", title = "SA Plot")
+)
+
+# Replace a broken image with a muted message instead of a broken-image icon
+QC_IMG_ONERROR <- paste0(
+  "this.onerror=null;",
+  "this.replaceWith(Object.assign(document.createElement('div'),",
+  "{className:'text-secondary fst-italic p-3 text-center',",
+  "textContent:'Figure not available for this BioProject'}));"
+)
+
+# R snippet for building a SummarizedExperiment from the downloaded quants.
+# It does not depend on the selected project.
+QC_R_SNIPPET <- r"(library(SummarizedExperiment)
+library(data.table)
+
+# List paths to all quant files (one <Run>_quants/ folder per run)
+quant_files <- list.files(
+  path = "quants",
+  pattern = "quant\\.sf\\.gz$",
+  recursive = TRUE,
+  full.names = TRUE
+)
+
+# Name each quant file by its Run ID (taken from the <Run>_quants folder)
+names(quant_files) <- sub("_quants$", "", basename(dirname(quant_files)))
+
+# Read the locus IDs once, then only NumReads from each file into a
+# preallocated matrix (every file lists the loci in the same order)
+loci <- fread(quant_files[[1]], select = "Name")$Name
+counts <- vapply(quant_files, function(f) {
+  x <- fread(f, select = c("Name", "NumReads"))
+  stopifnot(identical(x$Name, loci))
+  x$NumReads
+}, numeric(length(loci)))
+rownames(counts) <- loci
+
+# Read in the run-level metadata for the project
+metadata <- fread("annotation.tsv")
+setDF(metadata, rownames = metadata$Run)
+
+# Read in the mapping from MD5 hashsum to feature
+features <- fread("tx2gene_REdiscoverTE.tsv.gz")
+setDF(features, rownames = features$md5)
+
+# Quantified loci that are not annotated in tx2gene are dropped below
+n_unannotated <- sum(!rownames(counts) %in% rownames(features))
+message(
+  n_unannotated, " of ", nrow(counts),
+  " quantified loci are not in tx2gene and will be dropped"
+)
+
+# Organize in SummarizedExperiment for downstream analysis
+se <- SummarizedExperiment(
+  assays = list(
+    counts = counts[match(rownames(features), rownames(counts)), ]
+  ),
+  colData = metadata[colnames(counts), ],
+  rowData = features
+))"
+
+# Code block; the text is HTML-escaped by htmltools
+qc_code_block <- function(code, language) {
+  tags$pre(.noWS = "inside", tags$code(class = paste0("language-", language), code))
+}
 
 qcPlotsUI <- function(id) {
   bslib::layout_sidebar(
@@ -42,47 +119,41 @@ qcPlotsUI <- function(id) {
   )
 }
 
-qcPlotsServer <- function(id, se) {
+qcPlotsServer <- function(id, projects) {
   moduleServer(id, function(input, output, session) {
-    choices <- sort(unique(se[["experiment"]]))
+    projects <- sort(setdiff(unique(as.character(projects)), c(NA, "", MISSING_LABEL)))
     updateSelectizeInput(
       session,
       "selected_project",
-      choices = choices,
-      selected = "PRJNA244098",
+      choices = projects,
+      # Default project if available, else the first one (none if empty)
+      selected = head(intersect(c(QC_DEFAULT_PROJECT, projects), projects), 1),
       server = TRUE
     )
 
+    # Selected project, validated against the known BioProjects before it is
+    # put into any URL or command
+    project <- reactive({
+      req(length(input$selected_project) == 1, input$selected_project %in% projects)
+      input$selected_project
+    })
+
     output$qc_plots_grid <- renderUI({
-      req(input$selected_project)
+      proj <- project()
+      fig_url <- paste(QC_BASE_URL, "bioprojects", proj, "results", "figures", sep = "/")
 
-      plots_info <- list(
-        list(file = "abundance-hist.png", title = "Abundance Histogram"),
-        list(file = "logCPM-boxplots.png", title = "RLE Boxplots"),
-        list(file = "logCPM-density.png", title = "logCPM Density"),
-        list(file = "pca-biplot.png", title = "PCA Plot"),
-        list(file = "quantro-plot.png", title = "Quantro Plot"),
-        list(file = "sa-plot.png", title = "SA Plot")
-      )
-
-      plot_tags <- lapply(plots_info, function(plot) {
-        img_url <- paste0(
-          "https://data.coriell.org/TEDEdb/bioprojects/",
-          input$selected_project,
-          "/results/figures/",
-          plot$file
-        )
-
+      plot_tags <- lapply(QC_FIGURES, \(plot) {
         bslib::card(
           full_screen = TRUE,
           tedb_card_header(plot$title),
           bslib::card_body(
             class = "p-2",
             tags$img(
-              src = img_url,
-              alt = paste(plot$title, "for", input$selected_project),
+              src = paste(fig_url, plot$file, sep = "/"),
+              alt = paste(plot$title, "for", proj),
               class = "tedb-qc-img",
-              loading = "lazy"
+              loading = "lazy",
+              onerror = QC_IMG_ONERROR
             )
           )
         )
@@ -94,82 +165,27 @@ qcPlotsServer <- function(id, se) {
       )
     })
 
-    # wget code for downloading raw data
+    # wget commands for downloading the raw data
     output$code_template <- renderUI({
-      req(input$selected_project)
+      proj_url <- paste(QC_BASE_URL, "bioprojects", project(), sep = "/")
 
-      markdown_script <- paste0(
-        "```r\n",
-
+      script <- paste0(
         "# Download all locus-level quants for this BioProject:\n",
-        "wget -r -np -nH --cut-dirs=3 'https://data.coriell.org/TEDEdb/bioprojects/",
-        input$selected_project,
-        "/quants/'",
-
-        "\n\n# Download Run annotations for this dataset:\n",
-        "wget 'https://data.coriell.org/TEDEdb/bioprojects/",
-        input$selected_project,
-        "/annotation.tsv'",
-
-        "\n\n# Download annotation mapping each locus MD5sum to gene/repElems:\n",
-        "wget https://data.coriell.org/TEDEdb/resources/REdiscoverTE_hg38/tx2gene_REdiscoverTE.tsv.gz\n",
-
-        "```"
+        "wget -r -np -nH --cut-dirs=3 -A 'quant.sf.gz' -R 'index.html*' '",
+        proj_url, "/quants/'\n\n",
+        "# Download Run annotations for this dataset:\n",
+        "wget '", proj_url, "/annotation.tsv'\n\n",
+        "# Download annotation mapping each locus MD5sum to gene/repElems:\n",
+        "wget '", QC_BASE_URL, "/resources/REdiscoverTE_hg38/tx2gene_REdiscoverTE.tsv.gz'"
       )
 
-      shiny::markdown(markdown_script)
+      qc_code_block(script, "bash")
     })
 
-    # Rscript for locus-level analysis
+    # R script for locus-level analysis
     output$code_template2 <- renderUI({
-      req(input$selected_project)
-
-      markdown_script <- paste0(
-        '```r\n',
-        'library(SummarizedExperiment)\n',
-        'library(data.table)\n\n\n',
-        '# List paths to all quant files\n',
-        'quant_files <- list.files(\n',
-        '  path = "quants", \n',
-        '  pattern = "quant.sf.gz", \n',
-        '  recursive = TRUE, \n',
-        '  full.names = TRUE\n',
-        ')\n\n',
-        '# Name each quant file by its Run ID\n',
-        'names(quant_files) <- regmatches(\n',
-        '  quant_files, \n',
-        '  regexpr("SRR[0-9]+", quant_files)\n',
-        ')\n\n',
-        '# Read in counts and convert to a matrix\n',
-        'counts <- rbindlist(\n',
-        '  lapply(quant_files, fread, select = c("Name", "NumReads")), \n',
-        '  idcol = "Run"\n',
-        ')\n',
-        'counts <- dcast(\n',
-        '  data = counts, \n',
-        '  Name ~ Run, \n',
-        '  value.var = "NumReads", \n',
-        '  value.fill = 0\n',
-        ')\n',
-        'counts <- as.matrix(counts, rownames = "Name")\n\n',
-        '# Read in the run-level metadata for the project\n',
-        'metadata <- fread("annotation.tsv")\n',
-        'setDF(metadata, rownames = metadata$Run)\n\n',
-        '# Read in the mapping from MD5 hashsum to feature\n',
-        'features <- fread("tx2gene_REdiscoverTE.tsv.gz")\n',
-        'setDF(features, rownames = features$md5)\n\n',
-        '# Organize in SummarizedExperiment for downstream analysis\n',
-        'se <- SummarizedExperiment(\n',
-        '  assays = list(\n',
-        '    counts = counts[match(rownames(features), rownames(counts)), ]\n',
-        '  ),\n',
-        '  colData = metadata[colnames(counts), ],\n',
-        '  rowData = features\n',
-        ')\n',
-        '```'
-      )
-
-      shiny::markdown(markdown_script)
+      project()
+      qc_code_block(QC_R_SNIPPET, "r")
     })
   })
 }

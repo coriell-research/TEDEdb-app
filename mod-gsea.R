@@ -1,10 +1,25 @@
 ## GSEA analysis
 ##
-## Performs GSEA on the selected contrast data
+## Performs preranked GSEA (fgsea multilevel) on the selected contrast. Genes
+## are ranked by the limma TREAT z statistic; genes not tested in the contrast
+## (NA) are excluded.
 ##
 ## ----------------------------------------------------------------------------
 
-gseaUI <- function(id, pathway_names) {
+# MSigDB collections that can be offered, in display order
+GSEA_COLLECTIONS <- c(
+  "Hallmark" = "h",
+  "C2: curated (KEGG/Reactome/...)" = "c2",
+  "C5: GO" = "c5",
+  "C6: oncogenic" = "c6",
+  "C7: immunologic" = "c7"
+)
+
+GSEA_DEFAULT_ID <- "PRJNA413957.YB5.HH1.10uM_vs_DMSO_96hr"
+
+gseaUI <- function(id, collections) {
+  collection_choices <- GSEA_COLLECTIONS[GSEA_COLLECTIONS %in% collections]
+
   bslib::layout_sidebar(
     sidebar = bslib::sidebar(
       title = "GSEA settings",
@@ -19,20 +34,20 @@ gseaUI <- function(id, pathway_names) {
       ),
       shinyWidgets::pickerInput(
         NS(id, "pathway"),
-        label = "MSigDB Gene Set(s)",
-        choices = c(
-          "HALLMARK (N=50)" = "h",
-          "C6 (N=189): Oncogenic Gene Sets" = "c6",
-          "C7 (N=5219): Immunologic Signature Gene Sets" = "c7"
-        ),
-        selected = "h",
+        label = "MSigDB Gene Set Collection",
+        choices = collection_choices,
+        selected = if ("h" %in% collection_choices) "h" else unname(collection_choices[1]),
         multiple = FALSE,
         options = list(
-          title = "Select Experiment",
-          size = 10,
-          `live-search` = TRUE,
-          `actions-box` = TRUE
+          title = "Select collection",
+          size = 10
         )
+      ),
+      tags$div(
+        class = "form-text mt-n1 mb-2",
+        "Genes are ranked by the limma TREAT z statistic, which is 0 when ",
+        "|logFC| \u2264 log2(1.2), so many genes are tied at 0. ",
+        "Genes not tested in the contrast are excluded."
       ),
       bslib::accordion(
         open = FALSE,
@@ -41,34 +56,35 @@ gseaUI <- function(id, pathway_names) {
           icon = icon("sliders"),
           numericInput(
             NS(id, "perm"),
-            label = "Permutations",
-            value = 1e3,
-            min = 10,
+            label = "Permutations (nPermSimple)",
+            value = 1000,
+            min = 1000,
             max = Inf,
-            step = 100
+            step = 1000
           ),
           numericInput(
             NS(id, "size"),
-            label = "Size of random set",
+            label = "Multilevel sample size (sampleSize)",
             value = 101,
-            min = 30,
+            min = 3,
             max = Inf,
             step = 10
           ),
           numericInput(
             NS(id, "min"),
             label = "Minimum gene set size",
-            value = 1,
-            min = 1,
+            value = 15,
+            min = 5,
             max = Inf,
             step = 1
           ),
           numericInput(
             NS(id, "max"),
             label = "Maximum gene set size",
-            value = 15000,
+            value = 500,
+            min = 10,
             max = Inf,
-            min = 10
+            step = 10
           )
         )
       ),
@@ -87,14 +103,13 @@ gseaUI <- function(id, pathway_names) {
         settings = shinyWidgets::pickerInput(
           NS(id, "geneset"),
           label = "Select gene set to plot",
-          choices = pathway_names,
+          choices = NULL,
           selected = NULL,
           multiple = FALSE,
           options = list(
-            title = "Select pathway",
+            title = "Select gene set",
             size = 10,
             `live-search` = TRUE,
-            `actions-box` = TRUE,
             container = "body"
           )
         )
@@ -109,83 +124,94 @@ gseaUI <- function(id, pathway_names) {
   )
 }
 
-gseaServer <- function(id, se, pathways, pathway_dt) {
+gseaServer <- function(id, se, pathways, ids) {
   moduleServer(id, function(input, output, session) {
-    choices <- sort(unique(se[["id"]]))
     updateSelectizeInput(
       session,
       "ID",
-      choices = choices,
-      selected = "PRJNA413957.YB5.HH1.10uM_vs_DMSO_96hr",
+      choices = ids,
+      selected = if (GSEA_DEFAULT_ID %in% ids) GSEA_DEFAULT_ID else ids[1],
       server = TRUE
     )
 
+    # Gene rows are fixed: compute once
+    gene_idx <- which(feature_rows(se, "gene"))
+    gene_names <- rownames(se)[gene_idx]
+
+    is_num <- function(x) is.numeric(x) && length(x) == 1 && is.finite(x)
+
     data <- reactive({
-      req(input$ID)
-
-      shinyWidgets::show_alert(
-        title = "Performing GSEA",
-        text = "Please Wait...",
-        closeOnClickOutside = FALSE,
-        btn_labels = NA,
+      req(input$ID, input$pathway)
+      validate(
+        need(input$ID %in% colnames(se), "Unknown contrast id."),
+        need(input$pathway %in% names(pathways), "Unknown gene set collection."),
+        need(is_num(input$perm) && input$perm >= 1000, "Permutations (nPermSimple) must be a number >= 1000."),
+        need(is_num(input$size) && input$size >= 3, "Multilevel sample size must be a number >= 3."),
+        need(is_num(input$min) && input$min >= 5, "Minimum gene set size must be a number >= 5."),
+        need(is_num(input$max) && (!is_num(input$min) || input$max >= input$min), "Maximum gene set size must be a number >= the minimum.")
       )
 
-      # Subset for only genes
-      filtered <- se[
-        SummarizedExperiment::rowData(se)$feature_type == "Gene",
-        input$ID
-      ]
-      z_stats <- SummarizedExperiment::assay(filtered, "z")[, 1]
-      names(z_stats) <- rownames(filtered)
-      z_stats <- z_stats[!is.na(z_stats)]
+      z <- SummarizedExperiment::assay(se, "z", withDimnames = FALSE)[gene_idx, input$ID]
+      names(z) <- gene_names
+      stats <- z[!is.na(z)]
+      validate(need(length(stats) > 0, "No genes were tested in this contrast."))
 
-      # Run FGSEA
-      res <- fgsea::fgsea(
-        pathways = pathways[[input$pathway]],
-        stats = z_stats,
-        sampleSize = input$size,
-        minSize = input$min,
-        maxSize = input$max
+      res <- run_with_alert(
+        {
+          set.seed(42)
+          fgsea::fgsea(
+            pathways = pathways[[input$pathway]],
+            stats = stats,
+            minSize = input$min,
+            maxSize = input$max,
+            sampleSize = input$size,
+            nPermSimple = input$perm,
+            BPPARAM = BiocParallel::SerialParam()
+          )
+        },
+        title = "Performing GSEA"
       )
-      res <- res[order(padj), ]
+      res <- res[order(padj, pval)]
+      validate(need(
+        nrow(res) > 0,
+        "No gene sets passed the size filters. Try adjusting the minimum/maximum gene set size."
+      ))
 
-      # Make the GSEA plot from the top result
+      list(
+        results = res,
+        collection = input$pathway,
+        id = input$ID,
+        stats = stats
+      )
+    }) |>
+      bindCache(input$ID, input$pathway, input$min, input$max, input$perm, input$size) |>
+      bindEvent(input$run)
+
+    # Fill the gene set picker from the results of the run
+    observeEvent(data(), {
+      sets <- data()$results$pathway
       shinyWidgets::updatePickerInput(
         session,
         "geneset",
-        selected = res[1, pathway]
+        choices = sets,
+        selected = sets[1]
       )
-      shinyWidgets::closeSweetAlert()
+    })
 
-      return(list(results = res, stats = z_stats))
-    }) |>
-      bindEvent(input$run)
-
-    # Enrichment Plot
+    # Enrichment Plot (always tied to the collection and stats of the run)
     eplot <- reactive({
-      p <- pathway_dt[input$geneset, Pathway]
-      fgsea::plotEnrichment(
-        pathway = pathways[[p]][[input$geneset]],
-        stats = data()[["stats"]]
-      ) +
-        ggplot2::ggtitle(input$geneset) +
+      req(data(), input$geneset)
+      gs <- pathways[[data()$collection]][[input$geneset]]
+      req(gs)
+      fgsea::plotEnrichment(pathway = gs, stats = data()$stats) +
+        ggplot2::ggtitle(input$geneset, subtitle = data()$id) +
         coriell::theme_coriell()
     })
     output$plot <- renderPlot(eplot())
 
     # GSEA results table
     output$table <- DT::renderDataTable({
-      df <- data()[["results"]]
-
-      validate(
-        need(
-          is.data.frame(df) && nrow(df) > 0,
-          "Please select an experimental contrast to view results."
-        )
-      )
-
-      cols <- c("pval", "padj", "log2err", "ES", "NES", "size")
-      df[, (cols) := lapply(.SD, round, 3), .SDcols = cols]
+      df <- data.table::copy(data()$results)
       df[, leadingEdge := NULL]
 
       DT::datatable(
@@ -199,36 +225,40 @@ gseaServer <- function(id, se, pathways, pathway_dt) {
         lazyRender = TRUE,
         style = "auto",
         class = "table table-hover table-sm"
-      )
+      ) |>
+        DT::formatSignif(c("P.Value", "adj.P.Val"), 3) |>
+        DT::formatRound(c("log2err", "ES", "NES"), 3)
     })
 
     output$download <- downloadHandler(
       filename = function() {
-        paste0("gsea_", format(Sys.time(), "%Y-%m-%d"), ".zip")
+        d <- data()
+        paste0(
+          "gsea_", safe_name(d$id), "_", d$collection, "_",
+          format(Sys.Date(), "%Y-%m-%d"), ".zip"
+        )
       },
       content = function(file) {
-        tmp <- tempdir()
+        d <- data()
+        write_zip(file, function(dir) {
+          base <- paste0("gsea_", safe_name(d$id), "_", d$collection)
+          res <- data.table::copy(d$results)
+          res[, `:=`(contrast = d$id, collection = d$collection)]
+          data_path <- file.path(dir, paste0(base, ".tsv"))
+          data.table::fwrite(res, data_path, sep = "\t", sep2 = c("", ",", ""))
+          paths <- data_path
 
-        data_path <- file.path(tmp, "data.tsv")
-        eplot_path <- file.path(tmp, "enrichment-plot.pdf")
-
-        data.table::fwrite(
-          data()[["results"]],
-          data_path,
-          sep = "\t",
-          sep2 = c("", " ", "")
-        )
-        ggplot2::ggsave(
-          eplot_path,
-          plot = eplot(),
-          device = "pdf",
-          width = 8,
-          height = 6
-        )
-
-        files <- c(data_path, eplot_path)
-
-        zip(zipfile = file, files = files, flags = "-j")
+          p <- tryCatch(eplot(), error = function(e) NULL)
+          if (!is.null(p)) {
+            eplot_path <- file.path(
+              dir,
+              paste0(base, "_", safe_name(input$geneset), ".pdf")
+            )
+            ggplot2::ggsave(eplot_path, plot = p, device = "pdf", width = 8, height = 6)
+            paths <- c(paths, eplot_path)
+          }
+          paths
+        })
       },
       contentType = "application/zip"
     )

@@ -1,7 +1,44 @@
 ## Select IDs to be used in meta-analysis steps
 ##
-##
+## Filters operate on a logical vector over the prepared colData data.frame
+## (see prepare_coldata() / filter_match() in utils.R). The returned reactive
+## holds the IDs of contrasts that match the sidebar filters AND the table's
+## own column / search filters.
 ## ----------------------------------------------------------------------------
+
+# Columns that always get a sidebar filter
+SELECT_FILTER_COLS <- c(
+  "experiment",
+  "treatment",
+  "clinical_phase",
+  "epigenetic_class",
+  "epigenetic_class_fine",
+  "mechanism_of_action",
+  "targets",
+  "stripped_cell_line",
+  "oncotree_primary_disease",
+  "oncotree_lineage",
+  "sample_collection_site",
+  "outlier_flags"
+)
+
+# Columns shown in the table, with display names
+SELECT_TABLE_COLS <- c(
+  "BioProject" = "experiment",
+  "Contrast" = "contrast",
+  "Treatment" = "treatment",
+  "Clinical Phase" = "clinical_phase",
+  "Mechanism of Action" = "mechanism_of_action",
+  "Target(s)" = "targets",
+  "Epigenetic Class" = "epigenetic_class",
+  "Epigenetic Class (fine)" = "epigenetic_class_fine",
+  "Cell Line" = "stripped_cell_line",
+  "Cell Lineage" = "oncotree_lineage",
+  "Primary Disease" = "oncotree_primary_disease"
+)
+
+# Dynamic filters with more choices than this are populated server-side
+SELECT_CLIENT_MAX <- 1000L
 
 selectIdUI <- function(id) {
   filter_input <- function(name, label, placeholder) {
@@ -82,39 +119,43 @@ selectIdUI <- function(id) {
     ),
     bslib::card(
       full_screen = TRUE,
-      tedb_card_header(icon("table"), "Selected contrasts"),
+      tedb_card_header(
+        icon("table"),
+        "Selected contrasts",
+        tags$span(
+          class = "badge text-bg-secondary ms-2",
+          textOutput(NS(id, "n_selected"), inline = TRUE)
+        )
+      ),
+      tags$p(
+        class = "text-muted small mb-2",
+        icon("circle-info"),
+        "Contrasts matching the sidebar filters are listed below. The table's",
+        "search box and column filters narrow the selection further: only the",
+        "rows left in the table are passed to PCA, UMAP, Meta-analysis and",
+        "Ranking."
+      ),
       DT::dataTableOutput(NS(id, "table"))
     )
   )
 }
 
-selectIdServer <- function(id, se, choices) {
+selectIdServer <- function(id, coldata, choices) {
   moduleServer(id, function(input, output, session) {
-    filter_cols <- c(
-      "experiment",
-      "treatment",
-      "clinical_phase",
-      "epigenetic_class",
-      "epigenetic_class_fine",
-      "mechanism_of_action",
-      "targets",
-      "stripped_cell_line",
-      "oncotree_primary_disease",
-      "oncotree_lineage",
-      "sample_collection_site",
-      "outlier_flags"
-    )
+    filter_cols <- intersect(SELECT_FILTER_COLS, names(coldata))
+    extra_cols <- setdiff(names(coldata), c(filter_cols, NON_FILTER_COLS))
+    all_ids <- rownames(coldata)
 
-    lapply(filter_cols, function(col) {
+    # Fixed filters -----------------------------------------------------------
+    for (col in filter_cols) {
       updateSelectizeInput(
         session,
         col,
         choices = choices[[col]],
         server = TRUE
       )
-    })
+    }
 
-    extra_cols <- setdiff(names(choices), filter_cols)
     updateSelectizeInput(
       session,
       "additional_vars",
@@ -122,16 +163,35 @@ selectIdServer <- function(id, se, choices) {
       server = TRUE
     )
 
+    # Dynamic filters ---------------------------------------------------------
     output$dynamic_filters_ui <- renderUI({
       req(input$additional_vars)
+      cols <- intersect(input$additional_vars, extra_cols)
 
-      dynamic_inputs <- lapply(input$additional_vars, function(col_name) {
+      dynamic_inputs <- lapply(cols, function(col_name) {
         clean_label <- tools::toTitleCase(gsub("_", " ", col_name))
+        current <- isolate(input[[col_name]])
+        col_choices <- choices[[col_name]]
+        large <- length(col_choices) > SELECT_CLIENT_MAX
+
+        if (large) {
+          # Send the choices once the input exists in the page
+          session$onFlushed(function() {
+            updateSelectizeInput(
+              session,
+              col_name,
+              choices = col_choices,
+              selected = current,
+              server = TRUE
+            )
+          })
+        }
 
         selectizeInput(
           inputId = session$ns(col_name),
           label = clean_label,
-          choices = choices[[col_name]],
+          choices = if (large) current else col_choices,
+          selected = current,
           multiple = TRUE,
           options = list(placeholder = paste("Select", clean_label))
         )
@@ -140,81 +200,82 @@ selectIdServer <- function(id, se, choices) {
       do.call(tagList, dynamic_inputs)
     })
 
-    filtered_se <- reactive({
-      filtered <- se
-
-      all_active_filters <- c(filter_cols, input$additional_vars)
-
-      for (col_name in all_active_filters) {
-        selected_values <- input[[col_name]]
-
-        if (!is.null(selected_values) && length(selected_values) > 0) {
-          filtered <- filtered[,
-            filtered[[col_name]] %in% selected_values,
-            drop = FALSE
-          ]
+    # Sidebar filtering -------------------------------------------------------
+    sidebar_ids <- reactive({
+      keep <- rep(TRUE, nrow(coldata))
+      active <- c(filter_cols, intersect(input$additional_vars, extra_cols))
+      for (col_name in active) {
+        vals <- input[[col_name]]
+        if (length(vals)) {
+          keep <- keep & filter_match(coldata[[col_name]], vals, col_name)
         }
       }
-
-      return(filtered)
+      all_ids[keep]
     })
 
-    selected_df <- reactive({
-      se_obj <- filtered_se()
-      if (ncol(se_obj) > 0) {
-        as.data.frame(SummarizedExperiment::colData(se_obj))
-      } else {
-        data.frame()
-      }
+    sidebar_df <- reactive({
+      coldata[sidebar_ids(), , drop = FALSE]
+    })
+
+    # Table filtering ---------------------------------------------------------
+    # Row indices left by the DT search / column filters. Reset whenever the
+    # sidebar result changes: the table is re-rendered with its filters cleared,
+    # and old indices would point at the wrong rows.
+    table_rows <- reactiveVal(NULL)
+
+    observeEvent(sidebar_ids(), table_rows(NULL), priority = 10)
+
+    observeEvent(
+      input$table_rows_all,
+      table_rows(as.integer(unlist(input$table_rows_all))),
+      ignoreNULL = FALSE
+    )
+
+    selected_ids <- reactive({
+      ids <- sidebar_ids()
+      if (!length(ids)) return(character(0))
+      idx <- table_rows()
+      if (is.null(input$table_rows_all) || is.null(idx)) return(ids)
+      idx <- idx[!is.na(idx) & idx >= 1L & idx <= length(ids)]
+      ids[sort(unique(idx))]
+    })
+
+    output$n_selected <- renderText({
+      n <- length(selected_ids())
+      paste(
+        format(n, big.mark = ","),
+        if (n == 1) "contrast selected" else "contrasts selected"
+      )
     })
 
     output$table <- DT::renderDataTable(
       {
-        keep_cols <- c(
-          "experiment",
-          "contrast",
-          "treatment",
-          "clinical_phase",
-          "mechanism_of_action",
-          "targets",
-          "epigenetic_class",
-          "epigenetic_class_fine",
-          "stripped_cell_line",
-          "oncotree_lineage",
-          "oncotree_primary_disease"
-        )
+        df <- sidebar_df()
+        validate(need(nrow(df) > 0, "No contrasts match the current filters."))
+        df <- df[, intersect(SELECT_TABLE_COLS, names(df)), drop = FALSE]
 
-        df <- selected_df()[, keep_cols, drop = FALSE]
-
-        req(nrow(df) > 0)
-
-        # Convert the experiment column into clickable HTML links
-        df$experiment <- paste0(
-          '<a href="https://data.coriell.org/TEDEdb/bioprojects/',
-          df$experiment,
-          '" target="_blank">',
-          df$experiment,
-          '</a>'
+        # BioProject column stays plain text (so searching does not match the
+        # link markup) and is rendered as a link in the browser
+        link_js <- DT::JS(
+          "function(data, type, row, meta) {",
+          "  if (type !== 'display' || data === null) return data;",
+          "  return '<a href=\"https://data.coriell.org/TEDEdb/bioprojects/' +",
+          "    encodeURIComponent(data) + '\" target=\"_blank\" rel=\"noopener\">' +",
+          "    data + '</a>';",
+          "}"
         )
 
         DT::datatable(
           df,
           rownames = FALSE,
-          escape = FALSE,
-          colnames = c(
-            "BioProject" = "experiment",
-            "Contrast" = "contrast",
-            "Treatment" = "treatment",
-            "Clinical Phase" = "clinical_phase",
-            "Mechanism of Action" = "mechanism_of_action",
-            "Target(s)" = "targets",
-            "Epigenetic Class" = "epigenetic_class",
-            "Epigenetic Class (fine)" = "epigenetic_class_fine",
-            "Cell Line" = "stripped_cell_line",
-            "Cell Lineage" = "oncotree_lineage",
-            "Primary Disease" = "oncotree_primary_disease"
+          escape = TRUE,
+          selection = "none",
+          colnames = SELECT_TABLE_COLS[SELECT_TABLE_COLS %in% names(df)],
+          options = list(
+            columnDefs = list(
+              list(targets = 0, render = link_js)
+            )
           ),
-          lazyRender = FALSE,
           style = "auto",
           class = "table table-hover table-sm",
           filter = "top"
@@ -223,19 +284,18 @@ selectIdServer <- function(id, se, choices) {
       server = TRUE
     )
 
+    # Download ----------------------------------------------------------------
     output$download <- downloadHandler(
       filename = function() {
-        paste0("selected-data_", format(Sys.time(), "%Y-%m-%d"), ".zip")
+        paste0("selected-contrasts_", Sys.Date(), ".tsv")
       },
       content = function(file) {
-        df_to_save <- selected_df()
-        tmp <- tempdir()
-        data.table::fwrite(df_to_save, file.path(tmp, "data.tsv"), sep = "\t")
-        zip(zipfile = file, files = file.path(tmp, "data.tsv"), flags = "-j")
+        df <- coldata[selected_ids(), , drop = FALSE]
+        data.table::fwrite(df, file, sep = "\t")
       },
-      contentType = "application/zip"
+      contentType = "text/tab-separated-values"
     )
 
-    return(reactive(colnames(filtered_se())))
+    selected_ids
   })
 }
